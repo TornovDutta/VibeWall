@@ -18,6 +18,29 @@
 
 ---
 
+## Functional Scope
+
+### Backend Domain Scope
+
+| Module | In-Scope Backend Responsibilities | Key Guardrails |
+|---|---|---|
+| **Auth & Session Service** | User registration, login, Firebase Google token verification, 1-hour JWT issuance, 7-day refresh rotation, and logout revocation | BCrypt hashing, `ROLE_USER` / `ROLE_ADMIN` RBAC |
+| **Confession & Encryption Service** | Encrypt/decrypt bodies via `AES-256-GCM` (SHA-256 IV derivation), manage 12h edit/delete ownership, and evict `confession-feed` cache | `PT12H` MongoDB TTL auto-purge |
+| **Feed & Cache Layer** | Serve serialized public confessions from Redis (`confession-feed`) to offload MongoDB read queries | `@Cacheable` + targeted `@CacheEvict` on mutations |
+| **Polls Engine** | Create 2–6 option categorized polls, execute atomic single-vote ballots (`$addToSet`/`$inc`), and manage 7-day cleanup (`PT168H`) | Duplicate vote rejection, creator/admin-only deletion |
+| **Anonymous Q&A Engine** | Accept masked community/wall inquiries, deliver inbox notifications, support public/private replies, and retain threads for 30 days (`PT720H`) | Asker identity hidden from wall owners & feed responses |
+| **AI Moderation & Companion** | Execute `ContentSafetyFilter` + Groq LPU moderation, `/ai/enhance` safe reframing, `/vibes/check` screening, and `/chat` responses | Fails safe without letting abusive text bypass persistence |
+| **Reputation & Ban Engine** | Initialize accounts at `100` pts, award `+5` pts per positive interaction, deduct `-25` pts on `422` violations, and trigger auto-bans below `0` | Only `ROLE_ADMIN` can unban or manually adjust points |
+| **Admin, Reports & Telemetry** | Review abuse reports, persist 7-day runtime logs (`P7D` TTL), ingest client errors, and run live Groq API health/latency pings | Strictly locked to `hasRole("ADMIN")` |
+
+### Backend Boundaries & Non-Goals
+
+- **No Plaintext Confession Persistence**: Confession and comment text is never written unencrypted to MongoDB collections.
+- **No Unscreened User-Generated Writes**: Confessions, comments, polls, and Q&A inputs/replies cannot reach repositories if flagged unsafe (`422 Unprocessable Entity`).
+- **No Public Identity Correlation on Q&A**: `/qa` public and `/qa/wall/{targetUserId}` DTOs omit asker identifiers.
+
+---
+
 ## Engineering Impact (XYZ Summary)
 
 All engineering metrics follow the **X-Y-Z format** (*Accomplished [X] as measured by [Y], by doing [Z]*) using estimated operational benchmarks aligned with system architecture:
